@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {api} from '../api';
-import {clearUser} from '../auth';
 import {colors, money} from '../theme';
 
 export default function TransactionListScreen({navigation, onLogout}) {

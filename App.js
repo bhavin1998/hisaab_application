@@ -81,7 +81,11 @@ export default function App() {
               <Stack.Screen
                 name="AddTransaction"
                 component={AddTransactionScreen}
-                options={{title: 'Add transaction'}}
+                options={({route}) => ({
+                  title: route.params?.transaction
+                    ? 'Edit transaction'
+                    : 'Add transaction',
+                })}
               />
               <Stack.Screen
                 name="Detail"

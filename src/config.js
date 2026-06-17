@@ -4,4 +4,4 @@
 //
 // IMPORTANT (Android): bare http (not https) is blocked by default on Android 9+.
 // Use https (Hostinger gives free SSL), OR set usesCleartextTraffic in AndroidManifest.
-export const API_BASE = 'https://cashbook.pbsolution.in/api';
+export const API_BASE = 'https://cashbookapi.pbsolution.in/api';

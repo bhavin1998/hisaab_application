@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import {api} from '../api';
 import {colors} from '../theme';
@@ -15,12 +16,18 @@ function today() {
   return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
 }
 
-export default function AddTransactionScreen({navigation}) {
-  const [name, setName] = useState('');
-  const [date, setDate] = useState(today());
-  const [amount, setAmount] = useState('');
-  const [remark, setRemark] = useState('');
+export default function AddTransactionScreen({navigation, route}) {
+  // Edit mode when an existing transaction is passed in.
+  const editing = route.params?.transaction;
+
+  const [name, setName] = useState(editing?.name ?? '');
+  const [date, setDate] = useState(editing?.out_date ?? today());
+  const [amount, setAmount] = useState(
+    editing != null ? String(editing.out_amount) : '',
+  );
+  const [remark, setRemark] = useState(editing?.out_remark ?? '');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
 
   async function save() {
@@ -35,12 +42,17 @@ export default function AddTransactionScreen({navigation}) {
     }
     setSaving(true);
     try {
-      await api.addTransaction({
+      const payload = {
         name: name.trim(),
         out_date: date,
         out_amount: parseFloat(amount),
         out_remark: remark.trim() || null,
-      });
+      };
+      if (editing) {
+        await api.updateTransaction({id: editing.id, ...payload});
+      } else {
+        await api.addTransaction(payload);
+      }
       navigation.goBack();
     } catch (e) {
       setError(e.message);
@@ -49,10 +61,34 @@ export default function AddTransactionScreen({navigation}) {
     }
   }
 
+  function confirmDelete() {
+    Alert.alert(
+      'Delete transaction',
+      `Delete "${editing.name}" and all its returns? This cannot be undone.`,
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {text: 'Delete', style: 'destructive', onPress: doDelete},
+      ],
+    );
+  }
+
+  async function doDelete() {
+    setError('');
+    setDeleting(true);
+    try {
+      await api.deleteTransaction(editing.id);
+      // pop back to the list (skip the now-stale detail screen)
+      navigation.navigate('List');
+    } catch (e) {
+      setError(e.message);
+      setDeleting(false);
+    }
+  }
+
+  const busy = saving || deleting;
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={{padding: 20}}>
+    <ScrollView style={styles.container} contentContainerStyle={{padding: 20}}>
       <Field label="Name">
         <TextInput
           style={styles.input}
@@ -97,13 +133,28 @@ export default function AddTransactionScreen({navigation}) {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <TouchableOpacity style={styles.button} onPress={save} disabled={saving}>
+      <TouchableOpacity style={styles.button} onPress={save} disabled={busy}>
         {saving ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.buttonText}>Save transaction</Text>
+          <Text style={styles.buttonText}>
+            {editing ? 'Save changes' : 'Save transaction'}
+          </Text>
         )}
       </TouchableOpacity>
+
+      {editing ? (
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={confirmDelete}
+          disabled={busy}>
+          {deleting ? (
+            <ActivityIndicator color={colors.red} />
+          ) : (
+            <Text style={styles.deleteText}>Delete transaction</Text>
+          )}
+        </TouchableOpacity>
+      ) : null}
     </ScrollView>
   );
 }
@@ -139,5 +190,14 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   buttonText: {color: '#fff', fontSize: 16, fontWeight: '700'},
+  deleteButton: {
+    borderRadius: 10,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: colors.red,
+  },
+  deleteText: {color: colors.red, fontSize: 16, fontWeight: '700'},
   error: {color: colors.red, marginBottom: 12, textAlign: 'center'},
 });

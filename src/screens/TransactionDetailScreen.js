@@ -1,4 +1,4 @@
-import React, {useState, useCallback} from 'react';
+import React, {useState, useCallback, useLayoutEffect} from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   StyleSheet,
   FlatList,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {api} from '../api';
@@ -16,18 +17,31 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export default function TransactionDetailScreen({route}) {
+export default function TransactionDetailScreen({route, navigation}) {
   const {transaction} = route.params;
   const [returns, setReturns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [remaining, setRemaining] = useState(transaction.remaining);
 
-  // add-return form
+  // add/edit-return form
+  const [editingId, setEditingId] = useState(null); // null = add mode
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState('');
   const [remark, setRemark] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Header "Edit" goes to the transaction edit form.
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: transaction.name,
+      headerRight: () => (
+        <TouchableOpacity onPress={() => navigation.navigate('AddTransaction', {transaction})}>
+          <Text style={styles.headerBtn}>Edit</Text>
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation, transaction]);
 
   const load = useCallback(async () => {
     try {
@@ -48,7 +62,23 @@ export default function TransactionDetailScreen({route}) {
     }, [load]),
   );
 
-  async function addReturn() {
+  function resetForm() {
+    setEditingId(null);
+    setDate(today());
+    setAmount('');
+    setRemark('');
+    setError('');
+  }
+
+  function startEdit(item) {
+    setEditingId(item.id);
+    setDate(item.return_date);
+    setAmount(String(item.return_amount));
+    setRemark(item.return_remark ?? '');
+    setError('');
+  }
+
+  async function submitReturn() {
     setError('');
     if (!date.trim() || !amount) {
       setError('Date and amount required');
@@ -60,21 +90,47 @@ export default function TransactionDetailScreen({route}) {
     }
     setSaving(true);
     try {
-      const res = await api.addReturn({
-        transaction_id: transaction.id,
+      const payload = {
         return_date: date,
         return_amount: parseFloat(amount),
         return_remark: remark.trim() || null,
-      });
-      setRemaining(res.remaining);
-      setAmount('');
-      setRemark('');
-      setDate(today());
+      };
+      let res;
+      if (editingId) {
+        res = await api.updateReturn({id: editingId, ...payload});
+      } else {
+        res = await api.addReturn({transaction_id: transaction.id, ...payload});
+      }
+      if (res.remaining != null) setRemaining(res.remaining);
+      resetForm();
       load();
     } catch (e) {
       setError(e.message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  function confirmDeleteReturn(item) {
+    Alert.alert('Delete return', `Delete return of ${money(item.return_amount)}?`, [
+      {text: 'Cancel', style: 'cancel'},
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => doDeleteReturn(item),
+      },
+    ]);
+  }
+
+  async function doDeleteReturn(item) {
+    setError('');
+    try {
+      const res = await api.deleteReturn(item.id);
+      if (res.remaining != null) setRemaining(res.remaining);
+      if (editingId === item.id) resetForm();
+      load();
+    } catch (e) {
+      setError(e.message);
     }
   }
 
@@ -110,7 +166,16 @@ export default function TransactionDetailScreen({route}) {
               </View>
             </View>
 
-            <Text style={styles.section}>Add return</Text>
+            <View style={styles.sectionRow}>
+              <Text style={styles.section}>
+                {editingId ? 'Edit return' : 'Add return'}
+              </Text>
+              {editingId ? (
+                <TouchableOpacity onPress={resetForm}>
+                  <Text style={styles.cancelEdit}>Cancel</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
             <View style={styles.formRow}>
               <TextInput
                 style={[styles.input, {flex: 1.2}]}
@@ -138,12 +203,14 @@ export default function TransactionDetailScreen({route}) {
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <TouchableOpacity
               style={styles.button}
-              onPress={addReturn}
+              onPress={submitReturn}
               disabled={saving}>
               {saving ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.buttonText}>Add return</Text>
+                <Text style={styles.buttonText}>
+                  {editingId ? 'Save return' : 'Add return'}
+                </Text>
               )}
             </TouchableOpacity>
 
@@ -154,7 +221,12 @@ export default function TransactionDetailScreen({route}) {
           </View>
         }
         renderItem={({item}) => (
-          <View style={styles.returnCard}>
+          <TouchableOpacity
+            style={[
+              styles.returnCard,
+              editingId === item.id && styles.returnCardActive,
+            ]}
+            onPress={() => startEdit(item)}>
             <View style={styles.row}>
               <Text style={styles.value}>{money(item.return_amount)}</Text>
               <Text style={styles.dateText}>{item.return_date}</Text>
@@ -162,7 +234,13 @@ export default function TransactionDetailScreen({route}) {
             {item.return_remark ? (
               <Text style={styles.remark}>{item.return_remark}</Text>
             ) : null}
-          </View>
+            <View style={styles.returnActions}>
+              <Text style={styles.editHint}>Tap to edit</Text>
+              <TouchableOpacity onPress={() => confirmDeleteReturn(item)}>
+                <Text style={styles.deleteLink}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
         )}
         ListEmptyComponent={
           !loading ? <Text style={styles.empty}>No returns yet.</Text> : null
@@ -174,6 +252,7 @@ export default function TransactionDetailScreen({route}) {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
+  headerBtn: {color: colors.primary, fontWeight: '700', fontSize: 15},
   summaryCard: {
     backgroundColor: colors.card,
     borderRadius: 12,
@@ -191,6 +270,11 @@ const styles = StyleSheet.create({
   },
   label: {color: colors.muted},
   value: {color: colors.text, fontWeight: '700', fontSize: 16},
+  sectionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
   section: {
     color: colors.text,
     fontWeight: '700',
@@ -198,6 +282,7 @@ const styles = StyleSheet.create({
     marginTop: 22,
     marginBottom: 10,
   },
+  cancelEdit: {color: colors.primary, fontWeight: '600', marginBottom: 10},
   formRow: {flexDirection: 'row'},
   input: {
     backgroundColor: colors.inputBg,
@@ -226,5 +311,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  returnCardActive: {borderColor: colors.primary},
+  returnActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  editHint: {color: colors.muted, fontSize: 12},
+  deleteLink: {color: colors.red, fontWeight: '700', fontSize: 13},
   empty: {color: colors.muted, textAlign: 'center', marginTop: 12},
 });

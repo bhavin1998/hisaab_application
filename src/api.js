@@ -41,8 +41,20 @@ export const api = {
   addTransaction: t =>
     request('transactions.php', {method: 'POST', body: t}),
 
+  updateTransaction: t =>
+    request('transactions.php', {method: 'PUT', body: t}),
+
+  deleteTransaction: id =>
+    request('transactions.php', {method: 'DELETE', body: {id}}),
+
   listReturns: transactionId =>
     request('returns.php', {query: {transaction_id: transactionId}}),
 
   addReturn: r => request('returns.php', {method: 'POST', body: r}),
+
+  updateReturn: r =>
+    request('returns.php', {method: 'PUT', body: r}),
+
+  deleteReturn: id =>
+    request('returns.php', {method: 'DELETE', body: {id}}),
 };
