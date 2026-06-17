@@ -9,14 +9,18 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {api} from '../api';
 import {colors} from '../theme';
+import {useToast} from '../components/Toast';
 
 function today() {
   return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
 }
 
 export default function AddTransactionScreen({navigation, route}) {
+  const toast = useToast();
+  const insets = useSafeAreaInsets();
   // Edit mode when an existing transaction is passed in.
   const editing = route.params?.transaction;
 
@@ -50,12 +54,15 @@ export default function AddTransactionScreen({navigation, route}) {
       };
       if (editing) {
         await api.updateTransaction({id: editing.id, ...payload});
+        toast.show('Transaction updated');
       } else {
         await api.addTransaction(payload);
+        toast.show('Transaction added');
       }
       navigation.goBack();
     } catch (e) {
       setError(e.message);
+      toast.show(e.message, 'error');
     } finally {
       setSaving(false);
     }
@@ -77,10 +84,12 @@ export default function AddTransactionScreen({navigation, route}) {
     setDeleting(true);
     try {
       await api.deleteTransaction(editing.id);
+      toast.show('Transaction deleted');
       // pop back to the list (skip the now-stale detail screen)
       navigation.navigate('List');
     } catch (e) {
       setError(e.message);
+      toast.show(e.message, 'error');
       setDeleting(false);
     }
   }
@@ -88,7 +97,9 @@ export default function AddTransactionScreen({navigation, route}) {
   const busy = saving || deleting;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{padding: 20}}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{padding: 20, paddingBottom: insets.bottom + 40}}>
       <Field label="Name">
         <TextInput
           style={styles.input}

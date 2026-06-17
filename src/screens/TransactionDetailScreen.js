@@ -10,8 +10,10 @@ import {
   Alert,
 } from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {api} from '../api';
 import {colors, money} from '../theme';
+import {useToast} from '../components/Toast';
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -19,6 +21,8 @@ function today() {
 
 export default function TransactionDetailScreen({route, navigation}) {
   const {transaction} = route.params;
+  const toast = useToast();
+  const insets = useSafeAreaInsets();
   const [returns, setReturns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [remaining, setRemaining] = useState(transaction.remaining);
@@ -102,10 +106,12 @@ export default function TransactionDetailScreen({route, navigation}) {
         res = await api.addReturn({transaction_id: transaction.id, ...payload});
       }
       if (res.remaining != null) setRemaining(res.remaining);
+      toast.show(editingId ? 'Return updated' : 'Return added');
       resetForm();
       load();
     } catch (e) {
       setError(e.message);
+      toast.show(e.message, 'error');
     } finally {
       setSaving(false);
     }
@@ -128,9 +134,11 @@ export default function TransactionDetailScreen({route, navigation}) {
       const res = await api.deleteReturn(item.id);
       if (res.remaining != null) setRemaining(res.remaining);
       if (editingId === item.id) resetForm();
+      toast.show('Return deleted');
       load();
     } catch (e) {
       setError(e.message);
+      toast.show(e.message, 'error');
     }
   }
 
@@ -141,7 +149,7 @@ export default function TransactionDetailScreen({route, navigation}) {
       <FlatList
         data={returns}
         keyExtractor={r => String(r.id)}
-        contentContainerStyle={{padding: 16, paddingBottom: 40}}
+        contentContainerStyle={{padding: 16, paddingBottom: insets.bottom + 40}}
         ListHeaderComponent={
           <View>
             <View style={styles.summaryCard}>

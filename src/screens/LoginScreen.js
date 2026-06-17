@@ -9,11 +9,15 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {api} from '../api';
 import {saveUser} from '../auth';
 import {colors} from '../theme';
+import {useToast} from '../components/Toast';
 
 export default function LoginScreen({onLogin}) {
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -29,9 +33,11 @@ export default function LoginScreen({onLogin}) {
     try {
       const {user} = await api.login(username.trim(), password);
       await saveUser(user);
+      toast.show(`Welcome ${user.username || ''}`.trim());
       onLogin(user);
     } catch (e) {
       setError(e.message);
+      toast.show(e.message, 'error');
     } finally {
       setLoading(false);
     }
@@ -39,8 +45,14 @@ export default function LoginScreen({onLogin}) {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[
+        styles.container,
+        {paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24},
+      ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={styles.logoBadge}>
+        <Text style={styles.logoText}>₹</Text>
+      </View>
       <Text style={styles.title}>Hisaab</Text>
       <Text style={styles.subtitle}>Login to continue</Text>
 
@@ -82,8 +94,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
     justifyContent: 'center',
-    padding: 24,
+    paddingHorizontal: 24,
   },
+  logoBadge: {
+    alignSelf: 'center',
+    width: 72,
+    height: 72,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+    elevation: 8,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    shadowOffset: {width: 0, height: 6},
+  },
+  logoText: {color: '#fff', fontSize: 38, fontWeight: '800'},
   title: {
     fontSize: 40,
     fontWeight: '800',
